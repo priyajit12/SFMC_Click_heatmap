@@ -5,7 +5,6 @@ Implements the Retrieve, Create, and Update operations from the ExactTarget SOAP
 """
 
 import logging
-import textwrap
 from typing import Any, Optional
 import requests
 from xml.etree import ElementTree as ET
@@ -88,50 +87,55 @@ class SFMCSoapClient:
         continue_request_id: Optional[str],
         query_all_accounts: bool,
     ) -> str:
-        props_xml = "\n".join(f"<Properties>{p}</Properties>" for p in properties)
-        filter_block = filter_xml or ""
+        props_xml = "".join(f"<Properties>{p}</Properties>" for p in properties)
+        filter_block = " ".join((filter_xml or "").split())
         qa_block = "<QueryAllAccounts>true</QueryAllAccounts>" if query_all_accounts else ""
 
         if continue_request_id:
-            body_inner = textwrap.dedent(f"""\
-                <RetrieveRequest>
-                    <ObjectType>{object_type}</ObjectType>
-                    <ContinueRequest>{continue_request_id}</ContinueRequest>
-                    {props_xml}
-                    {qa_block}
-                </RetrieveRequest>
-            """)
+            body_inner = (
+                "<RetrieveRequest>"
+                f"<ObjectType>{object_type}</ObjectType>"
+                f"<ContinueRequest>{continue_request_id}</ContinueRequest>"
+                f"{props_xml}"
+                f"{qa_block}"
+                "</RetrieveRequest>"
+            )
         else:
-            body_inner = textwrap.dedent(f"""\
-                <RetrieveRequest>
-                    <ObjectType>{object_type}</ObjectType>
-                    {props_xml}
-                    {filter_block}
-                    {qa_block}
-                </RetrieveRequest>
-            """)
+            body_inner = (
+                "<RetrieveRequest>"
+                f"<ObjectType>{object_type}</ObjectType>"
+                f"{props_xml}"
+                f"{filter_block}"
+                f"{qa_block}"
+                "</RetrieveRequest>"
+            )
 
         return self._envelope("RetrieveRequestMsg", body_inner)
 
     def _envelope(self, action: str, body_inner: str) -> str:
+        """Build a clean single-line SOAP envelope.
+
+        The XML declaration MUST be the very first character — any leading
+        whitespace before <?xml ...?> causes SFMC to return 400 Bad Request.
+        """
         token = self._auth.get_access_token()
-        return textwrap.dedent(f"""\
-            <?xml version="1.0" encoding="UTF-8"?>
-            <env:Envelope
-                xmlns:env="http://schemas.xmlsoap.org/soap/envelope/"
-                xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                xmlns:xsd="http://www.w3.org/2001/XMLSchema"
-                xmlns:s="http://exacttarget.com/wsdl/partnerAPI">
-                <env:Header>
-                    <fueloauth xmlns="http://exacttarget.com">{token}</fueloauth>
-                </env:Header>
-                <env:Body>
-                    <{action} xmlns="http://exacttarget.com/wsdl/partnerAPI">
-                        {body_inner}
-                    </{action}>
-                </env:Body>
-            </env:Envelope>
-        """)
+        return (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<env:Envelope '
+            'xmlns:env="http://schemas.xmlsoap.org/soap/envelope/" '
+            'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+            'xmlns:xsd="http://www.w3.org/2001/XMLSchema" '
+            'xmlns:s="http://exacttarget.com/wsdl/partnerAPI">'
+            '<env:Header>'
+            f'<fueloauth xmlns="http://exacttarget.com">{token}</fueloauth>'
+            '</env:Header>'
+            '<env:Body>'
+            f'<{action} xmlns="http://exacttarget.com/wsdl/partnerAPI">'
+            f'{body_inner}'
+            f'</{action}>'
+            '</env:Body>'
+            '</env:Envelope>'
+        )
 
     def _post(self, soap_xml: str) -> str:
         headers = {
@@ -173,9 +177,22 @@ class SFMCSoapClient:
             return [], None, False
 
         overall_status_el = response.find(f"{{{ns}}}OverallStatus")
-        overall_status = overall_status_el.text if overall_status_el is not None else ""
+        overall_status = (overall_status_el.text or "") if overall_status_el is not None else ""
 
         more_data = overall_status == "MoreDataAvailable"
+
+        # Surface SFMC-side errors instead of silently returning an empty list.
+        if overall_status and overall_status not in ("OK", "MoreDataAvailable"):
+            request_status_el = response.find(f"{{{ns}}}RequestStatus")
+            detail = request_status_el.text if request_status_el is not None else ""
+            results_msg = response.find(f"{{{ns}}}Results/{{{ns}}}StatusMessage")
+            if results_msg is not None and results_msg.text:
+                detail = f"{detail} {results_msg.text}".strip()
+            raise SFMCSoapError(
+                f"SOAP retrieve failed — OverallStatus='{overall_status}'"
+                + (f": {detail}" if detail else "")
+            )
+
         request_id_el = response.find(f"{{{ns}}}RequestID")
         request_id = request_id_el.text if request_id_el is not None else None
 

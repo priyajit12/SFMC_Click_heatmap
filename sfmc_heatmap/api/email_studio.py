@@ -49,7 +49,6 @@ class EmailStudioAPI:
             "SendDate",
             "NumberSent",
             "NumberDelivered",
-            "NumberOpened",
             "NumberTargeted",
             "UniqueOpens",
             "UniqueClicks",
@@ -95,7 +94,7 @@ class EmailStudioAPI:
         """
         properties = [
             "ID", "Email.ID", "Email.Name", "EmailName", "Subject",
-            "SendDate", "NumberSent", "NumberDelivered", "NumberOpened",
+            "SendDate", "NumberSent", "NumberDelivered", "NumberTargeted",
             "UniqueOpens", "UniqueClicks", "FromName", "FromAddress", "Status",
         ]
         results = self._soap.retrieve("Send", properties, filter_xml)
