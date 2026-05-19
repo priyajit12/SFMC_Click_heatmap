@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Heatmap — {{ result.email_send.email_name }}{% endblock %}
+
+{% block head_extra %}
+<style>
+  .heatmap-frame { width:100%; border:1px solid #ddd; background:#fff;
+                   min-height:500px; border-radius:4px; overflow:hidden; }
+  .legend-bar { display:flex; gap:16px; align-items:center; flex-wrap:wrap;
+                font-size:12px; padding:8px 12px; background:#f9f9f9;
+                border:1px solid #e0e0e0; border-radius:4px; margin-bottom:12px; }
+  .legend-item { display:flex; align-items:center; gap:5px; }
+  .legend-dot { width:12px; height:12px; border-radius:50%; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-left">
+    <a href="{{ url_for('email_list') }}" class="back-link">&larr; Back to Emails</a>
+    <h1>{{ result.email_send.email_name or "Email Heatmap" }}</h1>
+    <p class="page-sub">{{ result.email_send.subject }}</p>
+  </div>
+  <div class="page-header-right export-btns">
+    <a href="{{ url_for('export_excel', job_id=job_id) }}" class="btn btn--success">
+      &#128196; Export Excel
+    </a>
+    <a href="{{ url_for('export_pdf', job_id=job_id) }}" class="btn btn--danger">
+      &#128196; Export PDF
+    </a>
+  </div>
+</div>
+
+<!-- Send Summary Metrics -->
+<div class="metrics-row">
+  {% set m = email_send %}
+  <div class="metric-card card">
+    <div class="metric-val">{{ "{:,}".format(m.sent_count) }}</div>
+    <div class="metric-label">Sent</div>
+  </div>
+  <div class="metric-card card">
+    <div class="metric-val">{{ "{:,}".format(m.delivered_count) }}</div>
+    <div class="metric-label">Delivered</div>
+  </div>
+  <div class="metric-card card">
+    <div class="metric-val">{{ m.open_rate }}%</div>
+    <div class="metric-label">Open Rate</div>
+  </div>
+  <div class="metric-card card">
+    <div class="metric-val">{{ "{:,}".format(m.unique_clicks) }}</div>
+    <div class="metric-label">Unique Clicks</div>
+  </div>
+  <div class="metric-card card">
+    <div class="metric-val">{{ m.click_rate }}%</div>
+    <div class="metric-label">CTOR</div>
+  </div>
+  <div class="metric-card card">
+    <div class="metric-val">{{ url_stats|length }}</div>
+    <div class="metric-label">URLs Tracked</div>
+  </div>
+</div>
+
+<div class="heatmap-layout">
+  <!-- Left: Email Heatmap -->
+  <section class="heatmap-panel card">
+    <div class="panel-header">
+      <h2>Email Heatmap</h2>
+      <span class="hint">Links are bordered by heat level. Badge = total clicks.</span>
+    </div>
+
+    <div class="legend-bar">
+      <strong>Heat Scale:</strong>
+      {% for level, color, label in [
+          ('none',      '#9E9E9E', 'No clicks'),
+          ('low',       '#4CAF50', 'Low'),
+          ('medium',    '#FFC107', 'Medium'),
+          ('high',      '#FF5722', 'High'),
+          ('very_high', '#B71C1C', 'Very High'),
+      ] %}
+      <div class="legend-item">
+        <span class="legend-dot" style="background:{{ color }};"></span> {{ label }}
+      </div>
+      {% endfor %}
+    </div>
+
+    <iframe class="heatmap-frame"
+            src="{{ url_for('heatmap_iframe', job_id=job_id) }}"
+            title="Email Heatmap"
+            id="heatmapFrame"
+            scrolling="yes"
+            sandbox="allow-same-origin allow-scripts">
+    </iframe>
+    <div class="panel-footer">
+      <small>Send Date: {{ result.email_send.send_date_display }} &mdash;
+             Job ID: {{ job_id }}</small>
+    </div>
+  </section>
+
+  <!-- Right: URL Stats Table -->
+  <section class="stats-panel card">
+    <div class="panel-header">
+      <h2>URL Click Data</h2>
+      <input type="text" id="urlSearch" placeholder="Search URLs…" class="form-input">
+    </div>
+
+    {% if url_stats %}
+    <div class="table-scroll">
+      <table class="data-table stats-tbl" id="urlTable">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>URL</th>
+            <th class="tc">Total</th>
+            <th class="tc">Unique</th>
+            <th class="tc">Share</th>
+            <th class="tc">Heat</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for stat in url_stats %}
+          <tr class="url-row" data-heat="{{ stat.heat_level }}">
+            <td class="tc">{{ loop.index }}</td>
+            <td class="url-cell" title="{{ stat.url }}">
+              <a href="{{ stat.url }}" target="_blank" rel="noopener noreferrer"
+                 class="url-link">{{ stat.url[:60] }}{% if stat.url|length > 60 %}…{% endif %}</a>
+              {% if stat.alias %}
+              <div class="url-alias">{{ stat.alias }}</div>
+              {% endif %}
+            </td>
+            <td class="tc num">{{ "{:,}".format(stat.total_clicks) }}</td>
+            <td class="tc num">{{ "{:,}".format(stat.unique_clicks) }}</td>
+            <td class="tc">{{ stat.click_share_pct }}%</td>
+            <td class="tc">
+              <span class="heat-pill"
+                    style="background:{{ stat.heat_color }};color:#fff;">
+                {{ stat.heat_label }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <p>No click data found for this send.</p>
+      <p class="hint">This may happen if the send had no tracked clicks or if the
+         tracking data has not yet synced in your BU.</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Auto-resize iframe to its content height
+  const frame = document.getElementById("heatmapFrame");
+  if (frame) {
+    frame.addEventListener("load", function () {
+      try {
+        const h = frame.contentDocument.documentElement.scrollHeight;
+        frame.style.height = (h + 30) + "px";
+      } catch (e) {}
+    });
+  }
+
+  // URL table search
+  document.getElementById("urlSearch").addEventListener("input", function () {
+    const term = this.value.toLowerCase();
+    document.querySelectorAll(".url-row").forEach(function (row) {
+      row.style.display = row.textContent.toLowerCase().includes(term) ? "" : "none";
+    });
+  });
+</script>
+{% endblock %}

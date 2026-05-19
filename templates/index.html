@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}SFMC Click Heatmap — Home{% endblock %}
+
+{% block content %}
+<div class="hero">
+  <h1>Email Click Heatmap</h1>
+  <p class="hero-subtitle">
+    Select a sent email from your Salesforce Marketing Cloud Business Unit, visualise
+    which links received the most clicks, and export a PDF or Excel report.
+  </p>
+
+  {% if missing_config %}
+  <div class="config-warning card">
+    <h3>&#9888; Configuration Required</h3>
+    <p>The following environment variables are not set:</p>
+    <ul>
+      {% for key in missing_config %}
+      <li><code>{{ key }}</code></li>
+      {% endfor %}
+    </ul>
+    <p>Copy <code>.env.example</code> to <code>.env</code> and fill in your SFMC credentials.</p>
+  </div>
+  {% else %}
+  <a href="{{ url_for('email_list') }}" class="btn btn--primary btn--lg">
+    Browse Sent Emails &rarr;
+  </a>
+  {% endif %}
+</div>
+
+<div class="feature-grid">
+  <div class="feature-card card">
+    <div class="feature-icon">&#128200;</div>
+    <h3>Per-URL Click Analytics</h3>
+    <p>See total and unique clicks for every link in your email, broken down by heat level.</p>
+  </div>
+  <div class="feature-card card">
+    <div class="feature-icon">&#127777;</div>
+    <h3>Live Heatmap Overlay</h3>
+    <p>Links are colour-coded directly on the rendered email — grey (cold) to red (hot).</p>
+  </div>
+  <div class="feature-card card">
+    <div class="feature-icon">&#128196;</div>
+    <h3>PDF &amp; Excel Export</h3>
+    <p>Download a formatted PDF with the heatmap + table, or an Excel file with charts.</p>
+  </div>
+  <div class="feature-card card">
+    <div class="feature-icon">&#128274;</div>
+    <h3>SFMC OAuth2</h3>
+    <p>Authenticated via SFMC server-to-server OAuth2 — no stored passwords.</p>
+  </div>
+</div>
+{% endblock %}

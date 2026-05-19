@@ -1,0 +1,130 @@
+"""HeatmapService — top-level orchestrator that wires all components together."""
+
+import logging
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+from config import Config
+from sfmc_heatmap.auth import SFMCAuthenticator
+from sfmc_heatmap.api import SFMCRestClient, SFMCSoapClient, EmailStudioAPI, TrackingAPI
+from sfmc_heatmap.heatmap import HeatmapGenerator
+from sfmc_heatmap.export import ExcelExporter, PDFExporter
+from sfmc_heatmap.models import EmailSend, URLStats
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class HeatmapResult:
+    """Holds all data produced for one email send's heatmap."""
+
+    email_send: EmailSend
+    url_stats: list[URLStats]
+    heatmap_html: str
+
+
+class HeatmapService:
+    """Orchestrates authentication, data fetching, heatmap generation, and export.
+
+    Instantiate once per application lifecycle; the authenticator caches tokens.
+    """
+
+    def __init__(self, config: type[Config] = Config) -> None:
+        errors = config.validate()
+        if errors:
+            raise ConfigurationError(
+                f"Missing required configuration: {', '.join(errors)}. "
+                "Please set the corresponding environment variables."
+            )
+
+        self._config = config
+        self._auth = SFMCAuthenticator(
+            client_id=config.CLIENT_ID,
+            client_secret=config.CLIENT_SECRET,
+            auth_base_url=config.auth_base_url(),
+            account_id=config.ACCOUNT_ID or None,
+        )
+        self._rest = SFMCRestClient(self._auth, config.rest_base_url())
+        self._soap = SFMCSoapClient(self._auth, config.soap_base_url())
+        self._email_api = EmailStudioAPI(self._soap, self._rest)
+        self._tracking_api = TrackingAPI(self._rest, self._soap)
+
+    # ------------------------------------------------------------------
+    # Public interface
+    # ------------------------------------------------------------------
+
+    def list_emails(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        limit: int = 200,
+    ) -> list[EmailSend]:
+        """Return sent emails matching the optional date range."""
+        logger.info("Fetching sent emails from SFMC…")
+        return self._email_api.get_sent_emails(
+            start_date=start_date, end_date=end_date, limit=limit
+        )
+
+    def generate_heatmap(self, job_id: str) -> HeatmapResult:
+        """Fetch click data and produce a HeatmapResult for *job_id*."""
+        logger.info("Generating heatmap for Job ID %s", job_id)
+
+        send = self._email_api.get_send_by_job_id(job_id)
+        if not send:
+            raise JobNotFoundError(f"No Send found for Job ID: {job_id}")
+
+        # Fetch click stats
+        url_stats = self._tracking_api.get_url_stats(job_id, total_sent=send.sent_count)
+
+        # Get email HTML if not already loaded
+        if not send.html_body and send.email_id:
+            send.html_body = self._email_api.get_email_html(send.email_id)
+
+        if not send.html_body:
+            logger.warning("No HTML body found for Job ID %s; using placeholder", job_id)
+            send.html_body = _placeholder_html(send)
+
+        heatmap_html = HeatmapGenerator(send.html_body, url_stats).generate()
+
+        return HeatmapResult(
+            email_send=send,
+            url_stats=url_stats,
+            heatmap_html=heatmap_html,
+        )
+
+    def export_excel(self, result: HeatmapResult, filename: Optional[str] = None) -> str:
+        """Export *result* to an Excel file and return the file path."""
+        fname = filename or f"heatmap_{result.email_send.job_id}.xlsx"
+        fpath = str(Path(self._config.EXPORT_DIR) / fname)
+        return ExcelExporter(result.email_send, result.url_stats).export(fpath)
+
+    def export_pdf(self, result: HeatmapResult, filename: Optional[str] = None) -> str:
+        """Export *result* to a PDF file and return the file path."""
+        fname = filename or f"heatmap_{result.email_send.job_id}.pdf"
+        fpath = str(Path(self._config.EXPORT_DIR) / fname)
+        return PDFExporter(result.heatmap_html, result.url_stats, result.email_send).export(fpath)
+
+
+# ------------------------------------------------------------------
+# Helpers
+# ------------------------------------------------------------------
+
+def _placeholder_html(send: EmailSend) -> str:
+    """Minimal HTML shown when no email HTML is available."""
+    return f"""<!DOCTYPE html>
+<html><head><title>{send.email_name}</title></head>
+<body style="font-family:Arial;padding:20px;">
+  <h2>{send.subject}</h2>
+  <p><em>Email HTML body was not available from SFMC for this send.
+  Click overlay has been applied to the URL statistics table instead.</em></p>
+</body></html>"""
+
+
+class ConfigurationError(Exception):
+    """Raised when required SFMC credentials are missing."""
+
+
+class JobNotFoundError(Exception):
+    """Raised when no Send record exists for the requested Job ID."""

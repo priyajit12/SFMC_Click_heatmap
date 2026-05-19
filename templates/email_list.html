@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Sent Emails — SFMC Click Heatmap{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>Sent Emails</h1>
+  <p>Select an email to view its click heatmap.</p>
+</div>
+
+<form class="filter-bar card" method="get" action="{{ url_for('email_list') }}">
+  <div class="filter-row">
+    <div class="form-group">
+      <label for="start_date">From</label>
+      <input type="date" id="start_date" name="start_date" value="{{ start_date }}" class="form-input">
+    </div>
+    <div class="form-group">
+      <label for="end_date">To</label>
+      <input type="date" id="end_date" name="end_date" value="{{ end_date }}" class="form-input">
+    </div>
+    <div class="form-group">
+      <label for="limit">Limit</label>
+      <select id="limit" name="limit" class="form-input">
+        {% for n in [50, 100, 200, 500] %}
+        <option value="{{ n }}" {% if n == limit %}selected{% endif %}>{{ n }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group form-group--action">
+      <button type="submit" class="btn btn--primary">Filter</button>
+      <a href="{{ url_for('email_list') }}" class="btn btn--ghost">Reset</a>
+    </div>
+  </div>
+</form>
+
+{% if emails %}
+<div class="table-wrap card">
+  <div class="table-meta">
+    Showing <strong>{{ emails|length }}</strong> send(s)
+    <input type="text" id="tableSearch" placeholder="Search emails…" class="form-input table-search">
+  </div>
+  <table class="data-table" id="emailTable">
+    <thead>
+      <tr>
+        <th>Email Name</th>
+        <th>Subject</th>
+        <th>Send Date</th>
+        <th class="tc">Sent</th>
+        <th class="tc">Delivered</th>
+        <th class="tc">Unique Opens</th>
+        <th class="tc">Unique Clicks</th>
+        <th class="tc">Open Rate</th>
+        <th class="tc">Click Rate</th>
+        <th class="tc">Status</th>
+        <th class="tc">Heatmap</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for email in emails %}
+      <tr class="email-row">
+        <td class="name-cell">{{ email.email_name or "—" }}</td>
+        <td class="subject-cell">{{ email.subject or "—" }}</td>
+        <td class="tc">{{ email.send_date_display }}</td>
+        <td class="tc num">{{ "{:,}".format(email.sent_count) }}</td>
+        <td class="tc num">{{ "{:,}".format(email.delivered_count) }}</td>
+        <td class="tc num">{{ "{:,}".format(email.unique_opens) }}</td>
+        <td class="tc num">
+          {% if email.unique_clicks %}
+          <span class="badge badge--blue">{{ "{:,}".format(email.unique_clicks) }}</span>
+          {% else %}—{% endif %}
+        </td>
+        <td class="tc">{{ email.open_rate }}%</td>
+        <td class="tc">{{ email.click_rate }}%</td>
+        <td class="tc">
+          <span class="status-dot status-dot--{{ email.status.lower() }}"></span>
+          {{ email.status }}
+        </td>
+        <td class="tc">
+          <a href="{{ url_for('heatmap_view', job_id=email.job_id) }}"
+             class="btn btn--sm btn--primary" title="View Heatmap">
+            View
+          </a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state card">
+  <p>No emails found. Try adjusting your date range.</p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById("tableSearch").addEventListener("input", function () {
+    const term = this.value.toLowerCase();
+    document.querySelectorAll(".email-row").forEach(function (row) {
+      row.style.display = row.textContent.toLowerCase().includes(term) ? "" : "none";
+    });
+  });
+</script>
+{% endblock %}

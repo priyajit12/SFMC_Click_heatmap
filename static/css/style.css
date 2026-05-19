@@ -1,0 +1,197 @@
+/* ============================================================
+   SFMC Click Heatmap — Application Stylesheet
+   ============================================================ */
+
+/* ── Variables ─────────────────────────────────────────────── */
+:root {
+  --c-primary:   #1565C0;
+  --c-primary-d: #0D47A1;
+  --c-success:   #2E7D32;
+  --c-danger:    #B71C1C;
+  --c-warning:   #E65100;
+  --c-text:      #212121;
+  --c-muted:     #757575;
+  --c-border:    #E0E0E0;
+  --c-bg:        #F5F5F5;
+  --c-card:      #FFFFFF;
+  --c-bar:       #212121;
+  --radius:      6px;
+  --shadow:      0 1px 4px rgba(0,0,0,.12);
+  --font:        "Segoe UI", Arial, sans-serif;
+}
+
+/* ── Reset / Base ───────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 15px; }
+body { font-family: var(--font); color: var(--c-text); background: var(--c-bg);
+       line-height: 1.5; }
+a { color: var(--c-primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img { max-width: 100%; display: block; }
+
+/* ── Top Bar ────────────────────────────────────────────────── */
+.top-bar { background: var(--c-bar); color: #fff; padding: 0 24px;
+           position: sticky; top: 0; z-index: 1000; }
+.top-bar-inner { max-width: 1280px; margin: 0 auto; display: flex;
+                 align-items: center; height: 52px; gap: 24px; }
+.brand { color: #fff; font-weight: 700; font-size: 16px; letter-spacing: .3px; }
+.brand:hover { text-decoration: none; opacity: .85; }
+.brand-icon { color: #EF5350; margin-right: 4px; }
+.top-nav { margin-left: auto; display: flex; gap: 20px; }
+.top-nav a { color: rgba(255,255,255,.8); font-size: 14px; }
+.top-nav a:hover { color: #fff; text-decoration: none; }
+
+/* ── Main Wrap ──────────────────────────────────────────────── */
+.main-wrap { max-width: 1280px; margin: 0 auto; padding: 24px 20px 40px; }
+
+/* ── Footer ─────────────────────────────────────────────────── */
+.footer { background: var(--c-bar); color: rgba(255,255,255,.6);
+          padding: 14px 24px; font-size: 12px; }
+.footer-inner { max-width: 1280px; margin: 0 auto; }
+
+/* ── Cards ──────────────────────────────────────────────────── */
+.card { background: var(--c-card); border: 1px solid var(--c-border);
+        border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; }
+
+/* ── Alerts / Flash ─────────────────────────────────────────── */
+.alert { padding: 12px 16px; border-radius: var(--radius); margin-bottom: 16px;
+         font-size: 14px; }
+.alert--error   { background: #FFEBEE; border-left: 4px solid var(--c-danger); color: var(--c-danger); }
+.alert--success { background: #E8F5E9; border-left: 4px solid var(--c-success); color: var(--c-success); }
+.alert--warning { background: #FFF3E0; border-left: 4px solid var(--c-warning); color: var(--c-warning); }
+
+/* ── Buttons ────────────────────────────────────────────────── */
+.btn { display: inline-flex; align-items: center; gap: 6px;
+       padding: 8px 16px; border-radius: var(--radius); font-size: 14px;
+       font-weight: 500; cursor: pointer; border: none; white-space: nowrap;
+       transition: opacity .15s, box-shadow .15s; }
+.btn:hover { opacity: .88; text-decoration: none; }
+.btn--primary { background: var(--c-primary); color: #fff; }
+.btn--success { background: var(--c-success); color: #fff; }
+.btn--danger  { background: var(--c-danger);  color: #fff; }
+.btn--ghost   { background: transparent; color: var(--c-primary);
+                border: 1px solid var(--c-primary); }
+.btn--sm  { padding: 4px 10px; font-size: 12px; }
+.btn--lg  { padding: 12px 28px; font-size: 16px; }
+
+/* ── Forms ──────────────────────────────────────────────────── */
+.form-input { padding: 7px 10px; border: 1px solid var(--c-border);
+              border-radius: var(--radius); font-size: 13px; font-family: var(--font);
+              width: 100%; }
+.form-input:focus { outline: none; border-color: var(--c-primary);
+                    box-shadow: 0 0 0 2px rgba(21,101,192,.15); }
+.form-group { display: flex; flex-direction: column; gap: 4px; min-width: 120px; }
+.form-group label { font-size: 12px; font-weight: 600; color: var(--c-muted);
+                    text-transform: uppercase; letter-spacing: .4px; }
+.form-group--action { justify-content: flex-end; flex-direction: row;
+                      align-items: flex-end; gap: 8px; }
+
+/* ── Filter Bar ─────────────────────────────────────────────── */
+.filter-bar { margin-bottom: 16px; }
+.filter-row { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; }
+
+/* ── Hero (index) ───────────────────────────────────────────── */
+.hero { text-align: center; padding: 48px 0 40px; }
+.hero h1 { font-size: 36px; font-weight: 700; color: var(--c-text); }
+.hero-subtitle { font-size: 16px; color: var(--c-muted); max-width: 560px;
+                 margin: 12px auto 28px; }
+.config-warning { max-width: 500px; margin: 0 auto 24px; text-align: left; }
+.config-warning ul { margin: 8px 0 8px 20px; }
+.config-warning code { background: #f5f5f5; padding: 2px 6px;
+                        border-radius: 3px; font-size: 13px; }
+
+/* ── Feature Grid ───────────────────────────────────────────── */
+.feature-grid { display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+                gap: 16px; margin-top: 40px; }
+.feature-card { text-align: center; padding: 28px 20px; }
+.feature-icon { font-size: 32px; margin-bottom: 10px; }
+.feature-card h3 { font-size: 15px; margin-bottom: 6px; }
+.feature-card p  { font-size: 13px; color: var(--c-muted); }
+
+/* ── Page Header ────────────────────────────────────────────── */
+.page-header { display: flex; align-items: flex-start; justify-content: space-between;
+               flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+.page-header h1 { font-size: 26px; }
+.page-sub { color: var(--c-muted); font-size: 14px; margin-top: 2px; }
+.back-link { font-size: 13px; color: var(--c-muted); }
+.export-btns { display: flex; gap: 10px; flex-shrink: 0; }
+
+/* ── Metrics Row ────────────────────────────────────────────── */
+.metrics-row { display: grid;
+               grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+               gap: 12px; margin-bottom: 20px; }
+.metric-card { padding: 16px; text-align: center; }
+.metric-val  { font-size: 22px; font-weight: 700; color: var(--c-primary); }
+.metric-label { font-size: 11px; color: var(--c-muted);
+                text-transform: uppercase; letter-spacing: .4px; margin-top: 2px; }
+
+/* ── Heatmap Layout ─────────────────────────────────────────── */
+.heatmap-layout { display: grid;
+                  grid-template-columns: 1fr 420px;
+                  gap: 20px;
+                  align-items: start; }
+@media (max-width: 1000px) {
+  .heatmap-layout { grid-template-columns: 1fr; }
+}
+.heatmap-panel, .stats-panel { padding: 0; }
+.panel-header { padding: 14px 20px; border-bottom: 1px solid var(--c-border);
+                display: flex; align-items: center; justify-content: space-between;
+                flex-wrap: wrap; gap: 8px; }
+.panel-header h2 { font-size: 16px; }
+.panel-header .hint { font-size: 11px; color: var(--c-muted); }
+.panel-footer { padding: 10px 20px; font-size: 11px; color: var(--c-muted);
+                border-top: 1px solid var(--c-border); }
+.heatmap-frame { width: 100%; border: none; min-height: 500px; display: block; }
+
+/* ── Data Tables ────────────────────────────────────────────── */
+.table-wrap { padding: 0; overflow: hidden; }
+.table-meta { padding: 12px 20px; display: flex; justify-content: space-between;
+              align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.table-search { width: 220px; }
+.table-scroll { overflow-x: auto; max-height: 600px; overflow-y: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.data-table thead tr { background: #212121; color: #fff; position: sticky; top: 0; }
+.data-table th { padding: 9px 12px; text-align: left; font-weight: 600;
+                 font-size: 12px; white-space: nowrap; }
+.data-table td { padding: 8px 12px; border-bottom: 1px solid var(--c-border);
+                 vertical-align: middle; }
+.data-table tbody tr:hover { background: #f5f8ff; }
+.tc { text-align: center !important; }
+.num { font-variant-numeric: tabular-nums; }
+.name-cell { max-width: 200px; }
+.subject-cell { max-width: 280px; font-size: 12px; color: var(--c-muted); }
+.url-cell  { max-width: 240px; }
+.url-link  { font-size: 11px; color: var(--c-primary); word-break: break-all; }
+.url-alias { font-size: 10px; color: var(--c-muted); margin-top: 2px; }
+
+/* ── Badges ─────────────────────────────────────────────────── */
+.badge { padding: 2px 8px; border-radius: 10px; font-size: 11px;
+         font-weight: 600; display: inline-block; }
+.badge--blue { background: #E3F2FD; color: var(--c-primary); }
+
+/* ── Heat Pills ─────────────────────────────────────────────── */
+.heat-pill { display: inline-block; padding: 2px 8px; border-radius: 10px;
+             font-size: 10px; font-weight: 700; letter-spacing: .3px; }
+
+/* ── Status dots ────────────────────────────────────────────── */
+.status-dot { display: inline-block; width: 8px; height: 8px;
+              border-radius: 50%; margin-right: 4px; }
+.status-dot--complete, .status-dot--sent { background: #4CAF50; }
+.status-dot--scheduled                   { background: #FFC107; }
+.status-dot--error, .status-dot--errored { background: #EF5350; }
+.status-dot--                            { background: #9E9E9E; }
+
+/* Stats table in heatmap view */
+.stats-tbl { font-size: 12px; }
+.stats-tbl .url-cell { max-width: 200px; }
+
+/* ── Empty State ────────────────────────────────────────────── */
+.empty-state { padding: 40px 20px; text-align: center; color: var(--c-muted); }
+.empty-state .hint { font-size: 12px; margin-top: 8px; }
+
+/* ── Error Page ─────────────────────────────────────────────── */
+.error-page { text-align: center; padding: 60px 40px; max-width: 400px;
+              margin: 60px auto; }
+.error-page h1 { font-size: 72px; color: var(--c-primary); }
+.error-page p  { color: var(--c-muted); margin: 12px 0 24px; }
