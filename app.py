@@ -169,6 +169,121 @@ def api_heatmap(job_id: str):
         return jsonify({"error": str(exc)}), 500
 
 
+@app.route("/api/debug/html/<job_id>")
+def debug_html(job_id: str):
+    """Debug endpoint: run each HTML-retrieval step individually and report results."""
+    try:
+        service = get_service()
+        from sfmc_heatmap.api.email_studio import EmailStudioAPI
+        filter_xml = (
+            "<Filter xsi:type=\"SimpleFilterPart\">"
+            "<Property>ID</Property>"
+            "<SimpleOperator>equals</SimpleOperator>"
+            f"<Value>{job_id}</Value>"
+            "</Filter>"
+        )
+        props = ["ID", "Email.ID", "EmailName", "Subject", "SendDate",
+                 "NumberSent", "NumberDelivered", "UniqueOpens", "UniqueClicks",
+                 "FromName", "FromAddress", "Status", "PreviewURL"]
+        raw_sends = service._soap.retrieve("Send", props, filter_xml)
+        if not raw_sends:
+            return jsonify({"error": f"No Send found for Job ID {job_id}"}), 404
+
+        raw = raw_sends[0]
+        email_node = raw.get("Email") or {}
+        email_id = (email_node.get("ID") if isinstance(email_node, dict) else None) or ""
+        preview_url = raw.get("PreviewURL") or ""
+
+        report = {
+            "job_id": job_id,
+            "email_id": email_id,
+            "email_name": raw.get("EmailName", ""),
+            "preview_url": preview_url or "(empty)",
+            "steps": {},
+        }
+
+        # Step 1: SOAP Email HTMLBody
+        step1 = {"method": "SOAP Email.HTMLBody (QueryAllAccounts=true)"}
+        try:
+            f = (
+                "<Filter xsi:type=\"SimpleFilterPart\">"
+                "<Property>ID</Property>"
+                "<SimpleOperator>equals</SimpleOperator>"
+                f"<Value>{email_id}</Value>"
+                "</Filter>"
+            )
+            results = service._soap.retrieve("Email", ["ID", "Name", "HTMLBody"], f, query_all_accounts=True)
+            if results:
+                html = results[0].get("HTMLBody")
+                step1["status"] = "found" if html else "found_but_empty"
+                step1["html_length"] = len(html) if html else 0
+            else:
+                step1["status"] = "not_found"
+        except Exception as e:
+            step1["status"] = "error"
+            step1["error"] = str(e)
+        report["steps"]["1_soap_htmlbody"] = step1
+
+        # Step 2: CB REST direct by ID
+        step2 = {"method": f"REST /asset/v1/content/assets/{email_id}"}
+        try:
+            data = service._rest.get(f"asset/v1/content/assets/{email_id}")
+            asset_type = data.get("assetType", {}).get("name", "unknown")
+            html = EmailStudioAPI._extract_html_from_cb_asset(data)
+            step2["status"] = "found" if html else "found_but_no_html"
+            step2["asset_type"] = asset_type
+            step2["html_length"] = len(html) if html else 0
+            step2["available_keys"] = list(data.get("views", {}).get("html", {}).keys())
+        except Exception as e:
+            step2["status"] = "error"
+            step2["error"] = str(e)
+        report["steps"]["2_cb_direct"] = step2
+
+        # Step 3: CB REST legacyId filter
+        step3 = {"method": f"REST legacyData.legacyId eq {email_id}"}
+        try:
+            data = service._rest.get(
+                "asset/v1/content/assets",
+                params={"$filter": f"legacyData.legacyId eq {email_id}", "$pageSize": 1},
+            )
+            items = data.get("items", [])
+            if items:
+                asset_type = items[0].get("assetType", {}).get("name", "unknown")
+                html = EmailStudioAPI._extract_html_from_cb_asset(items[0])
+                step3["status"] = "found" if html else "found_but_no_html"
+                step3["asset_type"] = asset_type
+                step3["html_length"] = len(html) if html else 0
+                step3["available_keys"] = list(items[0].get("views", {}).get("html", {}).keys())
+            else:
+                step3["status"] = "not_found"
+                step3["total_items"] = data.get("count", 0)
+        except Exception as e:
+            step3["status"] = "error"
+            step3["error"] = str(e)
+        report["steps"]["3_cb_legacyid"] = step3
+
+        # Step 4: PreviewURL fetch
+        step4 = {"method": f"HTTP GET PreviewURL: {preview_url or '(empty)'}"}
+        if preview_url:
+            try:
+                from sfmc_heatmap.utils.http import make_session
+                resp = make_session().get(preview_url, timeout=30)
+                step4["status"] = "found" if (resp.ok and resp.text) else "failed"
+                step4["http_status"] = resp.status_code
+                step4["html_length"] = len(resp.text) if resp.ok else 0
+            except Exception as e:
+                step4["status"] = "error"
+                step4["error"] = str(e)
+        else:
+            step4["status"] = "skipped_no_url"
+        report["steps"]["4_preview_url"] = step4
+
+        return jsonify(report)
+    except Exception as exc:
+        logger.exception("Debug HTML check failed for Job ID %s", job_id)
+        return jsonify({"error": str(exc)}), 500
+
+
 # ------------------------------------------------------------------
 # Error handlers
 # ------------------------------------------------------------------

@@ -117,15 +117,23 @@ class HeatmapService:
 
         # Attempt 1: SOAP Email + Content Builder REST (in get_email_html)
         if not send.html_body and send.email_id:
+            logger.info("Attempting HTML retrieval for Email ID=%s (Job=%s)", send.email_id, job_id)
             send.html_body = self._email_api.get_email_html(send.email_id)
 
         # Attempt 2: Fetch the public PreviewURL SFMC provides on the Send object
-        if not send.html_body and send.preview_url:
-            logger.info("Fetching email HTML from PreviewURL for Job ID %s", job_id)
-            send.html_body = self._fetch_preview_html(send.preview_url)
+        if not send.html_body:
+            if send.preview_url:
+                logger.info("Fetching email HTML from PreviewURL for Job ID %s — %s", job_id, send.preview_url[:80])
+                send.html_body = self._fetch_preview_html(send.preview_url)
+                if send.html_body:
+                    logger.info("Got email HTML from PreviewURL for Job ID %s (%d chars)", job_id, len(send.html_body))
+                else:
+                    logger.warning("PreviewURL fetch returned nothing for Job ID %s", job_id)
+            else:
+                logger.warning("No PreviewURL on Send record for Job ID %s", job_id)
 
         if not send.html_body:
-            logger.warning("No HTML body found for Job ID %s; using placeholder", job_id)
+            logger.warning("All HTML retrieval methods exhausted for Job ID %s; using placeholder", job_id)
             send.html_body = _placeholder_html(send)
 
         heatmap_html = HeatmapGenerator(send.html_body, url_stats).generate()
