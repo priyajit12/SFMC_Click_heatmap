@@ -9,24 +9,30 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 class _NoSSLAdapter(HTTPAdapter):
-    """HTTPAdapter that fully disables SSL cert verification at the context level.
+    """HTTPAdapter that fully disables SSL verification for urllib3 v2.x on Windows.
 
-    Required on Windows where session.verify=False alone is insufficient when
-    a corporate SSL-inspection proxy (e.g. Zscaler) intercepts connections.
+    session.verify=False alone is insufficient on Windows with corporate
+    SSL-inspection proxies (Zscaler, etc.) because urllib3 v2.x still applies
+    its own hostname/cert checks on top of the SSL context. We must pass
+    assert_hostname=False and cert_reqs=CERT_NONE as poolmanager kwargs too.
     """
 
     def init_poolmanager(self, *args, **kwargs):
-        ctx = ssl.create_default_context()
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS)  # more permissive than PROTOCOL_TLS_CLIENT
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
         kwargs["ssl_context"] = ctx
+        kwargs["assert_hostname"] = False
+        kwargs["cert_reqs"] = ssl.CERT_NONE
         super().init_poolmanager(*args, **kwargs)
 
     def proxy_manager_for(self, proxy, **kwargs):
-        ctx = ssl.create_default_context()
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS)
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
         kwargs["ssl_context"] = ctx
+        kwargs["assert_hostname"] = False
+        kwargs["cert_reqs"] = ssl.CERT_NONE
         return super().proxy_manager_for(proxy, **kwargs)
 
 

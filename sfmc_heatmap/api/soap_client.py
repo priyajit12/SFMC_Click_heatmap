@@ -137,9 +137,15 @@ class SFMCSoapClient:
         headers = {
             "Content-Type": "text/xml; charset=UTF-8",
             "SOAPAction": "Retrieve",
+            # Connection: close prevents proxy/server from resetting pooled connections
+            # mid-response, which causes FileNotFoundError on Windows Python 3.13.
+            "Connection": "close",
         }
         logger.debug("SOAP POST to %s", self._endpoint)
-        resp = self._session.post(
+        # Fresh session per call — avoids reusing a TCP connection that a
+        # corporate SSL-inspection proxy already closed on its side.
+        session = make_session()
+        resp = session.post(
             self._endpoint, data=soap_xml.encode("utf-8"), headers=headers, timeout=120
         )
         if not resp.ok:
