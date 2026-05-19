@@ -149,8 +149,8 @@ class TrackingAPI:
             </Filter>
         """
         properties = [
-            "SendID", "SubscriberKey", "SubscriberID", "EventDate",
-            "URL", "URLID", "BatchID", "IsUnique",
+            "SendID", "SubscriberKey", "EventDate",
+            "URL", "URLID", "BatchID",
         ]
         try:
             raw_events = self._soap.retrieve("ClickEvent", properties, filter_xml)
@@ -170,18 +170,14 @@ class TrackingAPI:
                 except ValueError:
                     pass
 
-            is_unique_raw = raw.get("IsUnique", "false")
-            is_unique = str(is_unique_raw).lower() in ("true", "1")
-
             events.append(
                 ClickEvent(
                     job_id=raw.get("SendID", job_id),
                     subscriber_key=raw.get("SubscriberKey", ""),
-                    subscriber_id=raw.get("SubscriberID", ""),
                     url=raw.get("URL", ""),
                     alias=str(raw.get("URLID", "")),
                     event_date=event_date,
-                    is_unique=is_unique,
+                    is_unique=False,  # not available via SOAP ClickEvent; REST path has it
                     batch_id=raw.get("BatchID", ""),
                 )
             )

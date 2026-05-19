@@ -43,7 +43,6 @@ class EmailStudioAPI:
         properties = [
             "ID",
             "Email.ID",
-            "Email.Name",
             "EmailName",
             "Subject",
             "SendDate",
@@ -93,7 +92,7 @@ class EmailStudioAPI:
             </Filter>
         """
         properties = [
-            "ID", "Email.ID", "Email.Name", "EmailName", "Subject",
+            "ID", "Email.ID", "EmailName", "Subject",
             "SendDate", "NumberSent", "NumberDelivered", "NumberTargeted",
             "UniqueOpens", "UniqueClicks", "FromName", "FromAddress", "Status",
         ]
@@ -112,9 +111,6 @@ class EmailStudioAPI:
     def _map_send(raw: dict) -> EmailSend:
         email_node = raw.get("Email") or {}
         email_id = email_node.get("ID") if isinstance(email_node, dict) else None
-        email_name = (
-            email_node.get("Name") if isinstance(email_node, dict) else None
-        ) or raw.get("EmailName")
 
         send_date_str = raw.get("SendDate")
         send_date: Optional[datetime] = None
@@ -127,12 +123,12 @@ class EmailStudioAPI:
         return EmailSend(
             job_id=raw.get("ID", ""),
             email_id=email_id or "",
-            email_name=email_name or "",
+            email_name=raw.get("EmailName") or "",
             subject=raw.get("Subject") or "",
             send_date=send_date,
             sent_count=_int(raw.get("NumberSent")),
             delivered_count=_int(raw.get("NumberDelivered")),
-            open_count=_int(raw.get("NumberOpened")),
+            open_count=0,
             unique_opens=_int(raw.get("UniqueOpens")),
             unique_clicks=_int(raw.get("UniqueClicks")),
             from_name=raw.get("FromName") or "",
