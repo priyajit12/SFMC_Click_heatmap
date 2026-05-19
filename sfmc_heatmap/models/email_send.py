@@ -29,6 +29,7 @@ class EmailSend:
     from_address: str = ""
     status: str = ""
     html_body: Optional[str] = None
+    preview_url: str = ""
 
     # ------------------------------------------------------------------
     # Computed properties

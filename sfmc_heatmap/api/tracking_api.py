@@ -16,9 +16,9 @@ logger = logging.getLogger(__name__)
 class TrackingAPI:
     """Fetches URL-level click tracking data for a specific email send.
 
-    Strategy:
-    1. Try SFMC REST data view ``_Click`` via the Data extension rows endpoint.
-    2. Fall back to SOAP ``ClickEvent`` tracking objects if REST returns nothing.
+    Uses the SOAP ClickEvent object exclusively — the REST _Click system data
+    view does not support $filter on JobID, so it is unreliable here.
+    Unique-click status is computed by deduplicating on (SubscriberKey, URL).
     """
 
     def __init__(self, rest_client: SFMCRestClient, soap_client: SFMCSoapClient) -> None:
@@ -31,11 +31,7 @@ class TrackingAPI:
 
     def get_click_events(self, job_id: str) -> list[ClickEvent]:
         """Return all ClickEvent records for *job_id*."""
-        events = self._fetch_via_rest(job_id)
-        if not events:
-            logger.info("REST _Click returned no data for JobID=%s — trying SOAP", job_id)
-            events = self._fetch_via_soap(job_id)
-        return events
+        return self._fetch_via_soap(job_id)
 
     def get_url_stats(self, job_id: str, total_sent: int = 0) -> list[URLStats]:
         """Aggregate click events into per-URL statistics with heat levels."""
@@ -78,65 +74,7 @@ class TrackingAPI:
         return stats
 
     # ------------------------------------------------------------------
-    # Private: REST data view _Click
-    # ------------------------------------------------------------------
-
-    def _fetch_via_rest(self, job_id: str) -> list[ClickEvent]:
-        """Query the _Click system data view via REST."""
-        try:
-            endpoint = "data/v1/customobjectdata/key/_Click/rowset"
-            params = {"$filter": f"JobID eq {job_id}", "$pageSize": 2500}
-            data = self._rest.get(endpoint, params=params)
-            rows = data.get("items", [])
-
-            events: list[ClickEvent] = []
-            for row in rows:
-                vals = {k.lower(): v for k, v in row.get("values", {}).items()}
-                events.append(self._map_rest_row(vals, job_id))
-
-            # Handle pagination manually if needed
-            page = data
-            while page.get("count", 0) == page.get("pageSize", 2500):
-                page_num = page.get("page", 1) + 1
-                page_params = {**params, "$page": page_num}
-                page = self._rest.get(endpoint, params=page_params)
-                for row in page.get("items", []):
-                    vals = {k.lower(): v for k, v in row.get("values", {}).items()}
-                    events.append(self._map_rest_row(vals, job_id))
-
-            logger.info("REST _Click returned %d events for JobID=%s", len(events), job_id)
-            return events
-
-        except Exception as exc:
-            logger.warning("REST _Click query failed: %s", exc)
-            return []
-
-    @staticmethod
-    def _map_rest_row(vals: dict, job_id: str) -> ClickEvent:
-        event_date_str = vals.get("eventdate") or vals.get("event_date") or ""
-        event_date: Optional[datetime] = None
-        if event_date_str:
-            try:
-                event_date = datetime.fromisoformat(event_date_str.replace("Z", "+00:00"))
-            except ValueError:
-                pass
-
-        is_unique_raw = vals.get("isunique", "false")
-        is_unique = str(is_unique_raw).lower() in ("true", "1", "yes")
-
-        return ClickEvent(
-            job_id=vals.get("jobid", job_id),
-            subscriber_key=vals.get("subscriberkey", ""),
-            subscriber_id=vals.get("subscriberid", ""),
-            url=vals.get("url", ""),
-            alias=vals.get("alias", ""),
-            event_date=event_date,
-            is_unique=is_unique,
-            batch_id=vals.get("batchid", ""),
-        )
-
-    # ------------------------------------------------------------------
-    # Private: SOAP ClickEvent fallback
+    # Private: SOAP ClickEvent
     # ------------------------------------------------------------------
 
     def _fetch_via_soap(self, job_id: str) -> list[ClickEvent]:
@@ -158,6 +96,10 @@ class TrackingAPI:
             logger.warning("SOAP ClickEvent query failed: %s", exc)
             return []
 
+        # Deduplicate on (subscriber_key, url) — first click per subscriber per URL
+        # is "unique", matching SFMC's own definition.
+        seen: set[tuple[str, str]] = set()
+
         events: list[ClickEvent] = []
         for raw in raw_events:
             event_date_str = raw.get("EventDate", "")
@@ -170,14 +112,21 @@ class TrackingAPI:
                 except ValueError:
                     pass
 
+            sub_key = raw.get("SubscriberKey", "")
+            url_val = raw.get("URL", "")
+            pair = (sub_key, url_val)
+            is_unique = pair not in seen
+            if is_unique:
+                seen.add(pair)
+
             events.append(
                 ClickEvent(
                     job_id=raw.get("SendID", job_id),
-                    subscriber_key=raw.get("SubscriberKey", ""),
-                    url=raw.get("URL", ""),
+                    subscriber_key=sub_key,
+                    url=url_val,
                     alias=str(raw.get("URLID", "")),
                     event_date=event_date,
-                    is_unique=False,  # not available via SOAP ClickEvent; REST path has it
+                    is_unique=is_unique,
                     batch_id=raw.get("BatchID", ""),
                 )
             )

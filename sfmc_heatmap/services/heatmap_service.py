@@ -1,7 +1,7 @@
 """HeatmapService — top-level orchestrator that wires all components together."""
 
 import logging
-import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -12,8 +12,11 @@ from sfmc_heatmap.api import SFMCRestClient, SFMCSoapClient, EmailStudioAPI, Tra
 from sfmc_heatmap.heatmap import HeatmapGenerator
 from sfmc_heatmap.export import ExcelExporter, PDFExporter
 from sfmc_heatmap.models import EmailSend, URLStats
+from sfmc_heatmap.utils.http import make_session
 
 logger = logging.getLogger(__name__)
+
+_CACHE_TTL = 300  # seconds — heatmap results cached per job_id
 
 
 @dataclass
@@ -51,6 +54,9 @@ class HeatmapService:
         self._email_api = EmailStudioAPI(self._soap, self._rest)
         self._tracking_api = TrackingAPI(self._rest, self._soap)
 
+        self._heatmap_cache: dict[str, HeatmapResult] = {}
+        self._heatmap_cache_ts: dict[str, float] = {}
+
     # ------------------------------------------------------------------
     # Public interface
     # ------------------------------------------------------------------
@@ -68,19 +74,55 @@ class HeatmapService:
         )
 
     def generate_heatmap(self, job_id: str) -> HeatmapResult:
-        """Fetch click data and produce a HeatmapResult for *job_id*."""
+        """Fetch click data and produce a HeatmapResult for *job_id*.
+
+        Results are cached for _CACHE_TTL seconds to avoid re-fetching on every
+        page hit (the iframe view would otherwise trigger duplicate SOAP calls).
+        """
+        now = time.time()
+        cached = self._heatmap_cache.get(job_id)
+        if cached and (now - self._heatmap_cache_ts.get(job_id, 0)) < _CACHE_TTL:
+            logger.debug("Returning cached heatmap for Job ID %s", job_id)
+            return cached
+
+        result = self._build_heatmap(job_id)
+        self._heatmap_cache[job_id] = result
+        self._heatmap_cache_ts[job_id] = now
+        return result
+
+    def export_excel(self, result: HeatmapResult, filename: Optional[str] = None) -> str:
+        """Export *result* to an Excel file and return the file path."""
+        fname = filename or f"heatmap_{result.email_send.job_id}.xlsx"
+        fpath = str(Path(self._config.EXPORT_DIR) / fname)
+        return ExcelExporter(result.email_send, result.url_stats).export(fpath)
+
+    def export_pdf(self, result: HeatmapResult, filename: Optional[str] = None) -> str:
+        """Export *result* to a PDF file and return the file path."""
+        fname = filename or f"heatmap_{result.email_send.job_id}.pdf"
+        fpath = str(Path(self._config.EXPORT_DIR) / fname)
+        return PDFExporter(result.heatmap_html, result.url_stats, result.email_send).export(fpath)
+
+    # ------------------------------------------------------------------
+    # Private
+    # ------------------------------------------------------------------
+
+    def _build_heatmap(self, job_id: str) -> HeatmapResult:
         logger.info("Generating heatmap for Job ID %s", job_id)
 
         send = self._email_api.get_send_by_job_id(job_id)
         if not send:
             raise JobNotFoundError(f"No Send found for Job ID: {job_id}")
 
-        # Fetch click stats
         url_stats = self._tracking_api.get_url_stats(job_id, total_sent=send.sent_count)
 
-        # Get email HTML if not already loaded
+        # Attempt 1: SOAP Email + Content Builder REST (in get_email_html)
         if not send.html_body and send.email_id:
             send.html_body = self._email_api.get_email_html(send.email_id)
+
+        # Attempt 2: Fetch the public PreviewURL SFMC provides on the Send object
+        if not send.html_body and send.preview_url:
+            logger.info("Fetching email HTML from PreviewURL for Job ID %s", job_id)
+            send.html_body = self._fetch_preview_html(send.preview_url)
 
         if not send.html_body:
             logger.warning("No HTML body found for Job ID %s; using placeholder", job_id)
@@ -94,17 +136,16 @@ class HeatmapService:
             heatmap_html=heatmap_html,
         )
 
-    def export_excel(self, result: HeatmapResult, filename: Optional[str] = None) -> str:
-        """Export *result* to an Excel file and return the file path."""
-        fname = filename or f"heatmap_{result.email_send.job_id}.xlsx"
-        fpath = str(Path(self._config.EXPORT_DIR) / fname)
-        return ExcelExporter(result.email_send, result.url_stats).export(fpath)
-
-    def export_pdf(self, result: HeatmapResult, filename: Optional[str] = None) -> str:
-        """Export *result* to a PDF file and return the file path."""
-        fname = filename or f"heatmap_{result.email_send.job_id}.pdf"
-        fpath = str(Path(self._config.EXPORT_DIR) / fname)
-        return PDFExporter(result.heatmap_html, result.url_stats, result.email_send).export(fpath)
+    def _fetch_preview_html(self, preview_url: str) -> Optional[str]:
+        """GET the Send's PreviewURL to retrieve the fully rendered email HTML."""
+        try:
+            resp = make_session().get(preview_url, timeout=30)
+            if resp.ok and resp.text:
+                return resp.text
+            logger.debug("PreviewURL returned %s", resp.status_code)
+        except Exception as exc:
+            logger.warning("Could not fetch PreviewURL: %s", exc)
+        return None
 
 
 # ------------------------------------------------------------------

@@ -1,4 +1,4 @@
-"""PDFExporter — renders the heatmap HTML + summary table to PDF via WeasyPrint."""
+"""PDFExporter — renders the heatmap HTML + summary table to PDF via xhtml2pdf."""
 
 import logging
 import textwrap
@@ -39,11 +39,11 @@ class PDFExporter:
     def export(self, filepath: str) -> str:
         """Render and write the PDF to *filepath*, returning the resolved path."""
         try:
-            from weasyprint import HTML as WeasyHTML, CSS as WeasyCSS
+            from xhtml2pdf import pisa
         except ImportError:
             raise PDFExportError(
-                "WeasyPrint is required for PDF export. "
-                "Install it with: pip install weasyprint"
+                "xhtml2pdf is required for PDF export. "
+                "Install it with: pip install xhtml2pdf"
             )
 
         path = Path(filepath)
@@ -51,8 +51,13 @@ class PDFExporter:
 
         full_html = self._build_pdf_document()
 
-        logger.info("Rendering PDF via WeasyPrint …")
-        WeasyHTML(string=full_html).write_pdf(str(path))
+        logger.info("Rendering PDF via xhtml2pdf …")
+        with open(str(path), "wb") as pdf_file:
+            status = pisa.CreatePDF(full_html.encode("utf-8"), dest=pdf_file)
+
+        if status.err:
+            raise PDFExportError(f"xhtml2pdf error (code {status.err})")
+
         logger.info("PDF export saved to %s", path)
         return str(path)
 

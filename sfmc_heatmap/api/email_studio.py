@@ -55,6 +55,7 @@ class EmailStudioAPI:
             "FromName",
             "FromAddress",
             "Status",
+            "PreviewURL",
         ]
 
         raw_sends = self._soap.retrieve("Send", properties, filter_xml)
@@ -65,10 +66,17 @@ class EmailStudioAPI:
         return sends[:limit]
 
     def get_email_html(self, email_id: str) -> Optional[str]:
-        """Fetch the HTML body of an Email object by its ID."""
+        """Fetch the HTML body of an Email object.
+
+        Tries three sources in order:
+        1. SOAP Email object (QueryAllAccounts for cross-BU emails).
+        2. Content Builder REST asset by ID.
+        3. Content Builder REST asset by legacyId filter.
+        """
         if not email_id:
             return None
 
+        # 1. SOAP Email retrieve — QueryAllAccounts covers parent-BU emails
         filter_xml = f"""
             <Filter xsi:type="SimpleFilterPart">
                 <Property>ID</Property>
@@ -76,11 +84,54 @@ class EmailStudioAPI:
                 <Value>{email_id}</Value>
             </Filter>
         """
-        results = self._soap.retrieve("Email", ["ID", "Name", "HTMLBody", "Subject"], filter_xml)
-        if not results:
-            logger.warning("No Email object found for ID=%s", email_id)
-            return None
-        return results[0].get("HTMLBody")
+        try:
+            results = self._soap.retrieve(
+                "Email", ["ID", "Name", "HTMLBody", "Subject"],
+                filter_xml, query_all_accounts=True,
+            )
+            if results:
+                html = results[0].get("HTMLBody")
+                if html:
+                    return html
+                logger.debug("SOAP Email ID=%s found but HTMLBody empty; trying REST", email_id)
+            else:
+                logger.debug("SOAP Email ID=%s not found; trying REST Content Builder", email_id)
+        except Exception as exc:
+            logger.debug("SOAP Email retrieve failed for %s: %s", email_id, exc)
+
+        # 2. Content Builder REST — direct asset ID lookup
+        try:
+            data = self._rest.get(f"asset/v1/content/assets/{email_id}")
+            html = (
+                data.get("views", {}).get("html", {}).get("content")
+                or data.get("content")
+            )
+            if html:
+                logger.info("Got email HTML from CB asset (direct) for ID=%s", email_id)
+                return html
+        except Exception as exc:
+            logger.debug("CB direct asset lookup failed for %s: %s", email_id, exc)
+
+        # 3. Content Builder REST — filter by legacyId
+        try:
+            data = self._rest.get(
+                "asset/v1/content/assets",
+                params={"$filter": f"legacyData.legacyId eq {email_id}", "$pageSize": 1},
+            )
+            items = data.get("items", [])
+            if items:
+                html = (
+                    items[0].get("views", {}).get("html", {}).get("content")
+                    or items[0].get("content")
+                )
+                if html:
+                    logger.info("Got email HTML from CB legacyId for ID=%s", email_id)
+                    return html
+        except Exception as exc:
+            logger.debug("CB legacyId lookup failed for %s: %s", email_id, exc)
+
+        logger.warning("Could not retrieve HTML for Email ID=%s from any source", email_id)
+        return None
 
     def get_send_by_job_id(self, job_id: str) -> Optional[EmailSend]:
         """Fetch a single Send record by its JobID."""
@@ -95,6 +146,7 @@ class EmailStudioAPI:
             "ID", "Email.ID", "EmailName", "Subject",
             "SendDate", "NumberSent", "NumberDelivered", "NumberTargeted",
             "UniqueOpens", "UniqueClicks", "FromName", "FromAddress", "Status",
+            "PreviewURL",
         ]
         results = self._soap.retrieve("Send", properties, filter_xml)
         if not results:
@@ -134,6 +186,7 @@ class EmailStudioAPI:
             from_name=raw.get("FromName") or "",
             from_address=raw.get("FromAddress") or "",
             status=raw.get("Status") or "",
+            preview_url=raw.get("PreviewURL") or "",
         )
 
     @staticmethod
