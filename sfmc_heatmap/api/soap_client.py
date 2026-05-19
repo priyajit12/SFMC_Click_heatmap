@@ -37,6 +37,7 @@ class SFMCSoapClient:
         self._auth = authenticator
         self._endpoint = soap_endpoint
         self._session = requests.Session()
+        self._session.verify = False
 
     # ------------------------------------------------------------------
     # Public API

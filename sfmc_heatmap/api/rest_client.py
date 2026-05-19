@@ -21,6 +21,7 @@ class SFMCRestClient:
         self._auth = authenticator
         self._base_url = rest_base_url.rstrip("/")
         self._session = requests.Session()
+        self._session.verify = False
 
     # ------------------------------------------------------------------
     # Public HTTP verbs
