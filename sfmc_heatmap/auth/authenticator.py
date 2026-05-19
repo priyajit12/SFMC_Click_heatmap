@@ -2,13 +2,11 @@
 
 import time
 import logging
-import warnings
 from dataclasses import dataclass
 from typing import Optional
 import requests
-import urllib3
 
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+from sfmc_heatmap.utils.http import make_session
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +84,7 @@ class SFMCAuthenticator:
             payload["account_id"] = self._account_id
 
         logger.debug("Fetching new SFMC access token from %s", url)
-        resp = requests.post(url, json=payload, timeout=30, verify=False)
+        resp = make_session().post(url, json=payload, timeout=30)
 
         if not resp.ok:
             raise AuthenticationError(

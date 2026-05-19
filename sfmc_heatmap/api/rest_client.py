@@ -6,6 +6,7 @@ import requests
 from requests import Response
 
 from sfmc_heatmap.auth import SFMCAuthenticator
+from sfmc_heatmap.utils.http import make_session
 
 logger = logging.getLogger(__name__)
 
@@ -20,8 +21,7 @@ class SFMCRestClient:
     def __init__(self, authenticator: SFMCAuthenticator, rest_base_url: str) -> None:
         self._auth = authenticator
         self._base_url = rest_base_url.rstrip("/")
-        self._session = requests.Session()
-        self._session.verify = False
+        self._session = make_session()
 
     # ------------------------------------------------------------------
     # Public HTTP verbs

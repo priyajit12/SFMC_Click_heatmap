@@ -11,6 +11,7 @@ import requests
 from xml.etree import ElementTree as ET
 
 from sfmc_heatmap.auth import SFMCAuthenticator
+from sfmc_heatmap.utils.http import make_session
 
 logger = logging.getLogger(__name__)
 
@@ -36,8 +37,7 @@ class SFMCSoapClient:
     def __init__(self, authenticator: SFMCAuthenticator, soap_endpoint: str) -> None:
         self._auth = authenticator
         self._endpoint = soap_endpoint
-        self._session = requests.Session()
-        self._session.verify = False
+        self._session = make_session()
 
     # ------------------------------------------------------------------
     # Public API
