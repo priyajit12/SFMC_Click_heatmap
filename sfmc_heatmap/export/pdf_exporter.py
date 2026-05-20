@@ -143,9 +143,11 @@ class PDFExporter:
     def _stats_table_section(self) -> str:
         rows_html = ""
         for i, stat in enumerate(self._stats, start=1):
+            cta = stat.link_text or "—"
             rows_html += textwrap.dedent(f"""\
                 <tr style="background-color:{stat.heat_level.background_rgba};">
                     <td class="tc">{i}</td>
+                    <td class="cta-cell">{cta}</td>
                     <td class="url-cell" title="{stat.url}">{stat.display_url}</td>
                     <td>{stat.alias or "—"}</td>
                     <td class="tc">{stat.total_clicks:,}</td>
@@ -165,6 +167,7 @@ class PDFExporter:
                     <thead>
                         <tr>
                             <th>#</th>
+                            <th>CTA / Link Text</th>
                             <th>URL</th>
                             <th>Alias</th>
                             <th>Total Clicks</th>
@@ -239,8 +242,13 @@ class PDFExporter:
                 vertical-align: middle;
             }
             .stats-table .tc { text-align: center; }
+            .stats-table .cta-cell {
+                max-width: 120px;
+                font-size: 9px;
+                font-weight: 500;
+            }
             .stats-table .url-cell {
-                max-width: 200px;
+                max-width: 160px;
                 word-break: break-all;
                 font-size: 9px;
             }

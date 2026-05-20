@@ -97,8 +97,10 @@ class HeatmapGenerator:
 
     def __init__(self, email_html: str, url_stats: list[URLStats]) -> None:
         self._html = email_html
+        self._stats = url_stats
+        # Stats are already keyed by normalised URL (no query string) from TrackingAPI.
+        # Index by exact URL and by canonical for any remaining mismatches.
         self._stats_by_url: dict[str, URLStats] = {s.url: s for s in url_stats}
-        # Also index by canonical URL (no query string) as a fallback
         self._stats_by_base: dict[str, URLStats] = {}
         for s in url_stats:
             base = self._canonical_url(s.url)
@@ -150,6 +152,11 @@ class HeatmapGenerator:
                 continue
 
             stats = self._resolve_stats(href)
+
+            # Backfill link_text from HTML if not already populated by _Click data view
+            if stats and not stats.link_text:
+                stats.link_text = self._extract_link_text(a_tag)
+
             self._wrap_link(soup, a_tag, href, stats)
             annotated += 1
 
@@ -192,8 +199,9 @@ class HeatmapGenerator:
         tooltip = soup.new_tag("span")
         tooltip["class"] = "hm-tooltip"
         if stats:
+            cta_line = f'"{stats.link_text}" · ' if stats.link_text else ""
             tooltip.string = (
-                f"Total: {stats.total_clicks} | Unique: {stats.unique_clicks} "
+                f"{cta_line}Total: {stats.total_clicks} | Unique: {stats.unique_clicks} "
                 f"| Share: {stats.click_share_pct}%"
             )
         else:
@@ -230,6 +238,34 @@ class HeatmapGenerator:
 
         legend_tag = BeautifulSoup(legend_html, "lxml").find("div")
         body.insert(0, legend_tag)  # type: ignore[union-attr]
+
+    # ------------------------------------------------------------------
+    # Private: CTA text extraction
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _extract_link_text(a_tag: Tag) -> str:
+        """Extract the human-readable CTA label from an <a> tag.
+
+        Priority:
+        1. Visible text content of the link (stripped).
+        2. alt attribute of the first <img> inside the link.
+        3. title attribute of the <a> tag itself.
+        """
+        text = a_tag.get_text(separator=" ", strip=True)
+        if text:
+            # Collapse internal whitespace and cap length
+            text = " ".join(text.split())
+            return text[:120] if len(text) <= 120 else text[:117] + "..."
+
+        img = a_tag.find("img")
+        if img:
+            alt = (img.get("alt") or img.get("title") or "").strip()
+            if alt:
+                return alt
+
+        title = (a_tag.get("title") or "").strip()
+        return title
 
     # ------------------------------------------------------------------
     # Private: URL matching

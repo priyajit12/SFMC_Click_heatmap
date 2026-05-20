@@ -121,10 +121,10 @@ class ExcelExporter:
         ws.sheet_view.showGridLines = False
 
         headers = [
-            "#", "URL", "Alias", "Total Clicks", "Unique Clicks",
-            "Click Share %", "CTOR %", "Heat Level",
+            "#", "CTA / Link Text", "URL", "Alias",
+            "Total Clicks", "Unique Clicks", "Click Share %", "CTOR %", "Heat Level",
         ]
-        col_widths = [5, 70, 25, 14, 14, 15, 10, 14]
+        col_widths = [5, 30, 60, 20, 14, 14, 15, 10, 14]
 
         for col_idx, (header, width) in enumerate(zip(headers, col_widths), start=1):
             cell = ws.cell(row=1, column=col_idx, value=header)
@@ -141,6 +141,7 @@ class ExcelExporter:
             fill = PatternFill("solid", fgColor=_HEAT_FILLS[stat.heat_level])
             row_data = [
                 row_idx - 1,
+                stat.link_text or "",
                 stat.url,
                 stat.alias,
                 stat.total_clicks,
@@ -149,18 +150,20 @@ class ExcelExporter:
                 stat.ctor_pct,
                 stat.heat_level.label,
             ]
+            # Columns with left-aligned text (1-based): CTA=2, URL=3, Alias=4
+            text_cols = {2, 3, 4}
             for col_idx, value in enumerate(row_data, start=1):
                 cell = ws.cell(row=row_idx, column=col_idx, value=value)
                 cell.fill = fill
                 cell.border = _THIN_BORDER
                 cell.alignment = Alignment(
-                    horizontal="left" if col_idx == 2 else "center",
+                    horizontal="left" if col_idx in text_cols else "center",
                     vertical="center",
-                    wrap_text=(col_idx == 2),
+                    wrap_text=(col_idx in text_cols),
                 )
-                if col_idx in (4, 5):
+                if col_idx in (5, 6):
                     cell.number_format = "#,##0"
-                if col_idx in (6, 7):
+                if col_idx in (7, 8):
                     cell.number_format = "0.00%"
 
             ws.row_dimensions[row_idx].height = 20

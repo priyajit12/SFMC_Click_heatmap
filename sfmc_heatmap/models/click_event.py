@@ -15,6 +15,7 @@ class ClickEvent:
 
     subscriber_id: str = ""
     alias: str = ""
+    link_name: str = ""
     event_date: Optional[datetime] = None
     is_unique: bool = False
     batch_id: str = ""
@@ -25,6 +26,7 @@ class ClickEvent:
             "subscriber_key": self.subscriber_key,
             "url": self.url,
             "alias": self.alias,
+            "link_name": self.link_name,
             "event_date": self.event_date.isoformat() if self.event_date else None,
             "is_unique": self.is_unique,
         }

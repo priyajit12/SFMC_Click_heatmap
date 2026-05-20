@@ -63,6 +63,7 @@ class URLStats:
     click_share_pct: float   # % of all clicks this URL received
     ctor_pct: float          # click-to-open rate (unique_clicks / total_sent * 100)
     heat_level: HeatLevel
+    link_text: str = ""      # CTA text from email HTML or _Click.LinkName
 
     @property
     def display_url(self) -> str:
@@ -75,6 +76,7 @@ class URLStats:
         return {
             "url": self.url,
             "alias": self.alias,
+            "link_text": self.link_text,
             "total_clicks": self.total_clicks,
             "unique_clicks": self.unique_clicks,
             "click_share_pct": self.click_share_pct,

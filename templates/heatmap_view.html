@@ -10,6 +10,9 @@
                 border:1px solid #e0e0e0; border-radius:4px; margin-bottom:12px; }
   .legend-item { display:flex; align-items:center; gap:5px; }
   .legend-dot { width:12px; height:12px; border-radius:50%; }
+  .cta-cell { max-width:140px; }
+  .cta-text { font-size:12px; font-weight:500; color:#212121; }
+  .cta-empty { color:#bbb; }
 </style>
 {% endblock %}
 
@@ -108,6 +111,7 @@
         <thead>
           <tr>
             <th>#</th>
+            <th>CTA / Link Text</th>
             <th>URL</th>
             <th class="tc">Total</th>
             <th class="tc">Unique</th>
@@ -119,9 +123,16 @@
           {% for stat in url_stats %}
           <tr class="url-row" data-heat="{{ stat.heat_level }}">
             <td class="tc">{{ loop.index }}</td>
+            <td class="cta-cell">
+              {% if stat.link_text %}
+                <span class="cta-text">{{ stat.link_text }}</span>
+              {% else %}
+                <span class="cta-empty">—</span>
+              {% endif %}
+            </td>
             <td class="url-cell" title="{{ stat.url }}">
               <a href="{{ stat.url }}" target="_blank" rel="noopener noreferrer"
-                 class="url-link">{{ stat.url[:60] }}{% if stat.url|length > 60 %}…{% endif %}</a>
+                 class="url-link">{{ stat.url[:55] }}{% if stat.url|length > 55 %}…{% endif %}</a>
               {% if stat.alias %}
               <div class="url-alias">{{ stat.alias }}</div>
               {% endif %}
